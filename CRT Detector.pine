@@ -1,0 +1,107 @@
+//@version=5
+indicator("CRT Detector - NQ/MGC", overlay=true, max_labels_count=500)
+
+// ─────────────────────────────────────────
+//  SETTINGS
+// ─────────────────────────────────────────
+showBullish   = input.bool(true,  "Show Bullish CRT")
+showBearish   = input.bool(true,  "Show Bearish CRT")
+showLabels    = input.bool(true,  "Show Labels")
+showBox       = input.bool(true,  "Show Range Box")
+alertsOn      = input.bool(true,  "Enable Alerts")
+
+bullColor = color.new(color.blue,  70)
+bearColor = color.new(color.red,   70)
+bullBorder = color.new(color.blue, 0)
+bearBorder = color.new(color.red,  0)
+
+// ─────────────────────────────────────────
+//  CANDLE REFERENCES
+//  [0] = current, [1] = prev, [2] = two bars ago
+// ─────────────────────────────────────────
+o1 = open[2],  h1 = high[2],  l1 = low[2],  c1 = close[2]   // Candle 1 - Sweep candle
+o2 = open[1],  h2 = high[1],  l2 = low[1],  c2 = close[1]   // Candle 2 - Range/Inside candle
+o3 = open[0],  h3 = high[0],  l3 = low[0],  c3 = close[0]   // Candle 3 - Displacement candle
+
+// ─────────────────────────────────────────
+//  BEARISH CRT
+//  1. Candle 1 sweeps a recent high (wick above prior highs, closes lower)
+//  2. Candle 2 is inside / small consolidation within Candle 1's range
+//  3. Candle 3 displaces down, closing below Candle 1's low
+// ─────────────────────────────────────────
+priorHigh = ta.highest(high, 10)[3]   // highest high from 3-12 bars ago
+
+bearSweep      = h1 > priorHigh and c1 < priorHigh             // Candle 1 wicks above prior high, closes back below
+bearInside     = h2 <= h1 and l2 >= l1                          // Candle 2 inside Candle 1
+bearDisplace   = c3 < l1 and (o3 > c3)                          // Candle 3 closes below C1 low, bearish body
+
+bearishCRT = bearSweep and bearInside and bearDisplace
+
+// ─────────────────────────────────────────
+//  BULLISH CRT
+//  1. Candle 1 sweeps a recent low (wick below prior lows, closes higher)
+//  2. Candle 2 is inside / small consolidation within Candle 1's range
+//  3. Candle 3 displaces up, closing above Candle 1's high
+// ─────────────────────────────────────────
+priorLow = ta.lowest(low, 10)[3]   // lowest low from 3-12 bars ago
+
+bullSweep      = l1 < priorLow and c1 > priorLow              // Candle 1 wicks below prior low, closes back above
+bullInside     = h2 <= h1 and l2 >= l1                         // Candle 2 inside Candle 1
+bullDisplace   = c3 > h1 and (o3 < c3)                         // Candle 3 closes above C1 high, bullish body
+
+bullishCRT = bullSweep and bullInside and bullDisplace
+
+// ─────────────────────────────────────────
+//  DRAW RANGE BOX (Candle 1 range)
+// ─────────────────────────────────────────
+if showBox and bearishCRT
+    box.new(left       = bar_index - 2,
+            top        = h1,
+            right      = bar_index,
+            bottom     = l1,
+            border_color = bearBorder,
+            bgcolor    = bearColor)
+
+if showBox and bullishCRT
+    box.new(left       = bar_index - 2,
+            top        = h1,
+            right      = bar_index,
+            bottom     = l1,
+            border_color = bullBorder,
+            bgcolor    = bullColor)
+
+// ─────────────────────────────────────────
+//  LABELS
+// ─────────────────────────────────────────
+if showLabels and showBearish and bearishCRT
+    label.new(bar_index, high[0] + syminfo.mintick * 10,
+              "🔴 BEAR CRT",
+              style     = label.style_label_down,
+              color     = color.red,
+              textcolor = color.white,
+              size      = size.normal)
+
+if showLabels and showBullish and bullishCRT
+    label.new(bar_index, low[0] - syminfo.mintick * 10,
+              "🟢 BULL CRT",
+              style     = label.style_label_up,
+              color     = color.blue,
+              textcolor = color.white,
+              size      = size.normal)
+
+// ─────────────────────────────────────────
+//  ALERTS
+// ─────────────────────────────────────────
+if alertsOn
+    if bearishCRT
+        alert("🔴 Bearish CRT detected on " + syminfo.ticker + " (" + timeframe.period + "m)", alert.freq_once_per_bar)
+    if bullishCRT
+        alert("🟢 Bullish CRT detected on " + syminfo.ticker + " (" + timeframe.period + "m)", alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────
+//  PLOTS (for alert trigger visibility)
+// ─────────────────────────────────────────
+plotshape(showBearish and bearishCRT, title="Bearish CRT", location=location.abovebar,
+          style=shape.triangledown, color=color.red,  size=size.small)
+plotshape(showBullish and bullishCRT, title="Bullish CRT", location=location.belowbar,
+          style=shape.triangleup,   color=color.blue, size=size.small)
